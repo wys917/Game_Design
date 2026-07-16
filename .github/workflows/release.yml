@@ -23,7 +23,7 @@ jobs:
     runs-on: windows-2022
     steps:
       - name: Check out source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
@@ -44,7 +44,18 @@ jobs:
         shell: pwsh
         run: |
           cmake --build build --config Release --parallel
-          ctest --test-dir build -C Release --output-on-failure
+
+          $viewTestLog = Join-Path $env:RUNNER_TEMP "view-test.txt"
+          Push-Location "build/code/tests"
+          & "../Release/alleyfist_view_test.exe" -v2 -o "$viewTestLog,txt"
+          $viewTestStatus = $LASTEXITCODE
+          Pop-Location
+          Get-Content $viewTestLog
+
+          ctest --test-dir build -C Release -E "^alleyfist_view_test$" --output-on-failure
+          if ($viewTestStatus -ne 0) {
+            throw "alleyfist_view_test failed with code $viewTestStatus"
+          }
 
       - name: Deploy and verify package
         shell: pwsh
@@ -67,7 +78,7 @@ jobs:
           Compress-Archive -Path $packageDir -DestinationPath "dist/$packageName.zip"
 
       - name: Upload Windows package
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: windows-package
           path: dist/AlleyFist-Windows-x64.zip
@@ -78,7 +89,7 @@ jobs:
     runs-on: macos-14
     steps:
       - name: Check out source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Install Qt
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
@@ -122,7 +133,7 @@ jobs:
             build/code/AlleyFist.app dist/AlleyFist-macOS-universal.zip
 
       - name: Upload macOS package
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: macos-package
           path: dist/AlleyFist-macOS-universal.zip
@@ -133,7 +144,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Check out source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Install runtime prerequisites
         run: |
@@ -199,7 +210,7 @@ jobs:
           test "$smoke_status" -eq 124
 
       - name: Upload Linux package
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: linux-package
           path: dist/AlleyFist-Linux-x86_64.AppImage
@@ -214,7 +225,7 @@ jobs:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
       - name: Download packages
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           path: dist
           merge-multiple: true
