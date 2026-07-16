@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AlleyFist
+Comment=Side-scrolling arcade action game
+Exec=AlleyFist
+Icon=io.github.wys917.AlleyFist
+Categories=Game;ActionGame;
+Terminal=false

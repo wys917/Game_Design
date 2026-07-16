@@ -20,8 +20,16 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-add_executable(AlleyFist
+add_executable(AlleyFist WIN32 MACOSX_BUNDLE
     main.cpp
+)
+
+set_target_properties(AlleyFist PROPERTIES
+    OUTPUT_NAME "AlleyFist"
+    MACOSX_BUNDLE_BUNDLE_NAME "AlleyFist"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.wys917.AlleyFist"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
 )
 
 target_link_libraries(AlleyFist
@@ -29,9 +37,17 @@ target_link_libraries(AlleyFist
         alleyfist_app
 )
 
+if(APPLE)
+    set(ALLEYFIST_RUNTIME_ASSET_DIR
+        "$<TARGET_FILE_DIR:AlleyFist>/../Resources/assets")
+else()
+    set(ALLEYFIST_RUNTIME_ASSET_DIR
+        "$<TARGET_FILE_DIR:AlleyFist>/assets")
+endif()
+
 add_custom_command(TARGET AlleyFist POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${PROJECT_SOURCE_DIR}/assets"
-        "$<TARGET_FILE_DIR:AlleyFist>/assets"
+        "${ALLEYFIST_RUNTIME_ASSET_DIR}"
     COMMENT "Copying game assets"
 )

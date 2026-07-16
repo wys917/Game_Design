@@ -65,6 +65,21 @@ cmake --build --preset vcpkg
 
 Windows 多配置环境中的可执行文件可能位于 `build/code/Debug/AlleyFist.exe` 或对应配置目录。
 
+## 下载游玩
+
+不需要开发环境的玩家可前往 [GitHub Releases](https://github.com/wys917/Game_Design/releases/latest) 下载对应平台的成品包。发行包已经包含 Qt 运行库、平台插件、美术和音效资源：
+
+- Windows 10/11 x64：下载 `AlleyFist-Windows-x64.zip`，完整解压后双击 `AlleyFist.exe`。
+- macOS 12 及以上（Intel 与 Apple 芯片）：下载 `AlleyFist-macOS-universal.zip`，解压后打开 `AlleyFist.app`。
+- 64 位 Linux：下载 `AlleyFist-Linux-x86_64.AppImage`，添加执行权限后直接运行：
+
+```bash
+chmod +x AlleyFist-Linux-x86_64.AppImage
+./AlleyFist-Linux-x86_64.AppImage
+```
+
+当前发行包尚未使用商业平台代码签名证书。Windows SmartScreen 可能显示未知发布者提示；macOS 首次运行时可在 Finder 中右键应用并选择“打开”。这不会影响包内文件的完整性，可使用 release 中的 `SHA256SUMS.txt` 校验下载内容。
+
 ## 自动化测试
 
 根 CMake 通过 `include(CTest)` 提供 `BUILD_TESTING` 开关，默认开启。测试目标统一定义在 `code/tests/CMakeLists.txt`；关闭测试时不会查找 Qt Test，也不会生成任何测试程序。

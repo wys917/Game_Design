@@ -1,0 +1,228 @@
+name: Build release packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing GitHub release tag to upload packages to
+        required: true
+        default: v0.1.0
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: 6.8.3
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Configure
+        shell: pwsh
+        run: >-
+          cmake -S . -B build
+          -G "Visual Studio 17 2022" -A x64
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+
+      - name: Build and test
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Deploy and verify package
+        shell: pwsh
+        run: |
+          $packageName = "AlleyFist-Windows-x64"
+          $packageDir = Join-Path "dist" $packageName
+          New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
+          Copy-Item "build/code/Release/AlleyFist.exe" $packageDir
+          Copy-Item "build/code/Release/assets" $packageDir -Recurse
+          windeployqt --release --no-translations --dir $packageDir "$packageDir/AlleyFist.exe"
+
+          $game = Start-Process -FilePath "$packageDir/AlleyFist.exe" `
+            -WorkingDirectory $packageDir -PassThru
+          Start-Sleep -Seconds 3
+          if ($game.HasExited) {
+            throw "Packaged game exited during the startup smoke test with code $($game.ExitCode)"
+          }
+          Stop-Process -Id $game.Id
+
+          Compress-Archive -Path $packageDir -DestinationPath "dist/$packageName.zip"
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-package
+          path: dist/AlleyFist-Windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS universal
+    runs-on: macos-14
+    steps:
+      - name: Check out source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: clang_64
+          cache: true
+
+      - name: Configure, build, and test
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+
+      - name: Deploy and verify package
+        run: |
+          macdeployqt build/code/AlleyFist.app -always-overwrite
+
+          architectures="$(lipo -archs build/code/AlleyFist.app/Contents/MacOS/AlleyFist)"
+          [[ "$architectures" == *x86_64* && "$architectures" == *arm64* ]]
+
+          codesign --force --deep --sign - build/code/AlleyFist.app
+          codesign --verify --deep --strict build/code/AlleyFist.app
+          test -f build/code/AlleyFist.app/Contents/Resources/assets/sfx/boss_intro.wav
+
+          pushd /tmp
+          "$GITHUB_WORKSPACE/build/code/AlleyFist.app/Contents/MacOS/AlleyFist" &
+          game_pid=$!
+          popd
+          sleep 3
+          kill -0 "$game_pid"
+          kill "$game_pid"
+          wait "$game_pid" || true
+
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/code/AlleyFist.app dist/AlleyFist-macOS-universal.zip
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: macos-package
+          path: dist/AlleyFist-macOS-universal.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Install runtime prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libegl1 libgl1 libpulse0 libxkbcommon-x11-0 libxcb-cursor0 xvfb
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Configure, build, and test
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+
+      - name: Build and verify AppImage
+        env:
+          LINUXDEPLOY_VERSION: 1-alpha-20251107-1
+          QT_PLUGIN_VERSION: 1-alpha-20250213-1
+        run: |
+          curl --fail --location --retry 3 \
+            --output linuxdeploy-x86_64.AppImage \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/${LINUXDEPLOY_VERSION}/linuxdeploy-x86_64.AppImage"
+          curl --fail --location --retry 3 \
+            --output linuxdeploy-plugin-qt-x86_64.AppImage \
+            "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/${QT_PLUGIN_VERSION}/linuxdeploy-plugin-qt-x86_64.AppImage"
+          chmod +x linuxdeploy-*.AppImage
+
+          mkdir -p AppDir/usr/bin
+          cp build/code/AlleyFist AppDir/usr/bin/
+          cp -R build/code/assets AppDir/usr/bin/
+          cp "code/view/Assets/界面图/9 Other/3 Skill icons/Skillicon7_20.png" \
+            io.github.wys917.AlleyFist.png
+
+          QMAKE="$QT_ROOT_DIR/bin/qmake" \
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+            --appdir AppDir \
+            --executable AppDir/usr/bin/AlleyFist \
+            --desktop-file packaging/linux/io.github.wys917.AlleyFist.desktop \
+            --icon-file io.github.wys917.AlleyFist.png \
+            --plugin qt \
+            --output appimage
+
+          mkdir -p dist
+          appimage="$(find . -maxdepth 1 -type f -name 'AlleyFist*.AppImage' -print -quit)"
+          test -n "$appimage"
+          mv "$appimage" dist/AlleyFist-Linux-x86_64.AppImage
+          chmod +x dist/AlleyFist-Linux-x86_64.AppImage
+
+          set +e
+          (cd /tmp && timeout 5s xvfb-run -a \
+            "$GITHUB_WORKSPACE/dist/AlleyFist-Linux-x86_64.AppImage" \
+            --appimage-extract-and-run)
+          smoke_status=$?
+          set -e
+          test "$smoke_status" -eq 124
+
+      - name: Upload Linux package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-package
+          path: dist/AlleyFist-Linux-x86_64.AppImage
+          if-no-files-found: error
+
+  publish:
+    name: Attach packages to release
+    runs-on: ubuntu-22.04
+    needs: [windows, macos, linux]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums and upload release assets
+        run: |
+          cd dist
+          sha256sum AlleyFist-* > SHA256SUMS.txt
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            AlleyFist-* SHA256SUMS.txt --clobber

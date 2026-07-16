@@ -21,11 +21,23 @@ void SoundManager::init(const std::string& assetsPath)
     QString resolvedPath = QDir::cleanPath(QString::fromStdString(assetsPath));
     const QFileInfo requestedPath(resolvedPath);
     if (requestedPath.isRelative()) {
-        const QString workingDirectoryPath = QDir::current().absoluteFilePath(resolvedPath);
-        if (QDir(workingDirectoryPath).exists()) {
-            resolvedPath = workingDirectoryPath;
-        } else {
-            resolvedPath = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(resolvedPath);
+        const QString relativePath = resolvedPath;
+        const QDir applicationDirectory(QCoreApplication::applicationDirPath());
+        QStringList candidates{
+            QDir::current().absoluteFilePath(relativePath),
+            applicationDirectory.absoluteFilePath(relativePath),
+        };
+#ifdef Q_OS_MACOS
+        candidates.append(QDir(applicationDirectory.absoluteFilePath("../Resources"))
+                              .absoluteFilePath(relativePath));
+#endif
+
+        resolvedPath = candidates.constLast();
+        for (const QString& candidate : candidates) {
+            if (QDir(candidate).exists()) {
+                resolvedPath = candidate;
+                break;
+            }
         }
     }
 
