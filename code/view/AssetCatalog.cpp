@@ -1,6 +1,8 @@
 #include "AssetCatalog.h"
 
+#include <QFont>
 #include <QFontDatabase>
+#include <QRawFont>
 #include <QtResource>
 
 #include <cstddef>
@@ -149,7 +151,13 @@ AssetCatalog::AssetCatalog()
         ":/art/界面图/10 Font/CyberpunkCraftpixPixel.otf");
     if (fontId >= 0) {
         const auto families = QFontDatabase::applicationFontFamilies(fontId);
-        if (!families.isEmpty()) interfaceFontFamily = families.front();
+        if (!families.isEmpty()) {
+            QFont interfaceFont(families.front());
+            interfaceFont.setPixelSize(12);
+            if (QRawFont::fromFont(interfaceFont).isValid()) {
+                interfaceFontFamily = families.front();
+            }
+        }
     }
 }
 
