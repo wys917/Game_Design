@@ -128,7 +128,7 @@ CTest 负责发现 `add_test()` 注册的三个可执行程序、隔离进程并
 
 View 和 App 测试向真实 QWidget 分派 `QKeyEvent`，使事件经过正式输入和绑定路径，而不是直接调用私有函数。绘制测试使用 `QWidget::render()` 输出到内存 `QImage`：基础分支检查图像非空且包含有效内容，关键交互则比较玩家、精力条或覆盖层等限定区域内的像素变化。区域检查既能确认预期部分确实更新，又避免整张基准截图因字体、平台渲染或素材缩放差异产生大量误报。
 
-`alleyfist_view_test` 和 `alleyfist_app_test` 显式导入 Qt 的 offscreen 平台插件，并由 CTest 设置 `QT_QPA_PLATFORM=offscreen`，因此持续集成或无显示器环境也能创建、派发事件和渲染 QWidget，不会弹出真实窗口。
+`alleyfist_view_test` 和 `alleyfist_app_test` 在 Linux 与 macOS 上显式使用 Qt 的 offscreen 平台插件，因此无显示器环境也能创建、派发事件和渲染 QWidget。Windows 使用原生 `qwindows` 插件，使字体渲染与玩家实际环境一致，避免 offscreen 后端缺少 FreeType 字体引擎造成错误结果。
 
 完整绑定方向为：
 

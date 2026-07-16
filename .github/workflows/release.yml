@@ -45,6 +45,7 @@ jobs:
         run: |
           cmake --build build --config Release --parallel
 
+          $env:QT_QPA_PLATFORM = "windows"
           $viewTestLog = Join-Path $env:RUNNER_TEMP "view-test.txt"
           Push-Location "build/code/tests"
           & "../Release/alleyfist_view_test.exe" -v2 -o "$viewTestLog,txt"
